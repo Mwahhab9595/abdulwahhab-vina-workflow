@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v1.0.0 (leave empty to only build)"
+        description: "Release tag, for example v1.1.0 (leave empty to only build)"
         required: false
 permissions:
   contents: write
@@ -14,17 +14,6 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack source tree (first run only)
-        shell: bash
-        run: |
-          if [ -f src.zip ]; then
-            unzip -oq src.zip && rm src.zip
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "Add source tree v1.0.0"
-            git push
-          fi
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: pip install -r requirements-build.txt
@@ -36,8 +25,33 @@ jobs:
           ./bin/vina_1.2.7_win.exe --version
       - name: Build folder version
         run: pyinstaller --noconfirm avw.spec
-      - name: Self-test on Windows (redock 3PTB)
-        run: dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe --selftest
+      - name: Self-test on Windows (redock 3PTB, folder build)
+        shell: pwsh
+        run: |
+          $env:AVW_SELFTEST_OUT = Join-Path $PWD "selftest_folder.txt"
+          $p = Start-Process -FilePath "dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe" -ArgumentList "--selftest" -PassThru -Wait -RedirectStandardOutput "selftest_folder_stdout.txt" -RedirectStandardError "selftest_folder_stderr.txt"
+          Get-Content "selftest_folder_stdout.txt","selftest_folder_stderr.txt","$env:AVW_SELFTEST_OUT" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Self-test failed: exit code $($p.ExitCode)" }
+          if (-not (Select-String -Path "$env:AVW_SELFTEST_OUT" -Pattern "SELFTEST PASS" -Quiet -ErrorAction SilentlyContinue)) { throw "Self-test did not report PASS" }
+      - name: Smoke-test the local server and GUI (folder build)
+        shell: pwsh
+        run: |
+          $env:AVW_PORT = "8765"
+          $p = Start-Process -FilePath "dist\AbdulwahhabVinaWorkflow\AbdulwahhabVinaWorkflow.exe" -ArgumentList "--no-open" -PassThru
+          $ok = $false
+          for ($i = 0; $i -lt 40; $i++) {
+            Start-Sleep -Seconds 3
+            try { $r = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8765/api/about" -TimeoutSec 5; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch {}
+          }
+          if (-not $ok) { Stop-Process -Id $p.Id -Force; throw "The app did not answer on 127.0.0.1:8765" }
+          $page = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8765/").Content
+          $about = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8765/api/about").Content
+          $icon = Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8765/icon.png"
+          Write-Host $about
+          Stop-Process -Id $p.Id -Force
+          if ($page -notmatch "Abdulwahhab Vina Workflow") { throw "The GUI page did not load" }
+          if ($about -notmatch '"version":\s*"1\.1\.0"') { throw "Unexpected app version in /api/about" }
+          if ($icon.StatusCode -ne 200) { throw "The app icon is not served" }
       - name: Zip folder version
         shell: pwsh
         run: Compress-Archive -Path dist\AbdulwahhabVinaWorkflow -DestinationPath AbdulwahhabVinaWorkflow-windows.zip
@@ -47,7 +61,13 @@ jobs:
           Remove-Item -Recurse -Force build
           pyinstaller --noconfirm --distpath dist1 avw.spec
       - name: Self-test single file
-        run: dist1\AbdulwahhabVinaWorkflow.exe --selftest
+        shell: pwsh
+        run: |
+          $env:AVW_SELFTEST_OUT = Join-Path $PWD "selftest_onefile.txt"
+          $p = Start-Process -FilePath "dist1\AbdulwahhabVinaWorkflow.exe" -ArgumentList "--selftest" -PassThru -Wait -RedirectStandardOutput "selftest_onefile_stdout.txt" -RedirectStandardError "selftest_onefile_stderr.txt"
+          Get-Content "selftest_onefile_stdout.txt","selftest_onefile_stderr.txt","$env:AVW_SELFTEST_OUT" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { throw "Single-file self-test failed: exit code $($p.ExitCode)" }
+          if (-not (Select-String -Path "$env:AVW_SELFTEST_OUT" -Pattern "SELFTEST PASS" -Quiet -ErrorAction SilentlyContinue)) { throw "Single-file self-test did not report PASS" }
       - uses: actions/upload-artifact@v4
         with:
           name: AbdulwahhabVinaWorkflow
