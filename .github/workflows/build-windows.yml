@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag, for example v1.4.0 (leave empty to only build)"
+        description: "Release tag, for example v1.5.0 (leave empty to only build)"
         required: false
 permissions:
   contents: write
@@ -50,7 +50,7 @@ jobs:
           Write-Host $about
           Stop-Process -Id $p.Id -Force
           if ($page -notmatch "Abdulwahhab Vina Workflow") { throw "The GUI page did not load" }
-          if ($about -notmatch '"version":\s*"1\.4\.0"') { throw "Unexpected app version in /api/about" }
+          if ($about -notmatch '"version":\s*"1\.5\.0"') { throw "Unexpected app version in /api/about" }
           if ($icon.StatusCode -ne 200) { throw "The app icon is not served" }
       - name: Zip folder version
         shell: pwsh
