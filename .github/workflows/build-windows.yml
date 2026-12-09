@@ -50,7 +50,7 @@ jobs:
           Write-Host $about
           Stop-Process -Id $p.Id -Force
           if ($page -notmatch "Abdulwahhab Vina Workflow") { throw "The GUI page did not load" }
-          if ($about -notmatch '"version":\s*"1\.8\.1"') { throw "Unexpected app version in /api/about" }
+          if ($about -notmatch '"version":\s*"1\.8\.2"') { throw "Unexpected app version in /api/about" }
           if ($icon.StatusCode -ne 200) { throw "The app icon is not served" }
           if ($page -notmatch 'class="logo"') { throw "The header logo is missing from the page" }
       - name: Zip folder version
